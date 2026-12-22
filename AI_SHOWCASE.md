@@ -1,4 +1,4 @@
-# AI Workflow Showcase — SKY LIMIT: Booth Blitz
+# AI Workflow Showcase — SKY LIMIT: Duel Dash
 
 *How a one-person team with a phone, an AI agent, and JetBrains tooling built a booth-ready mini-game for the Cloud9 x JetBrains "Sky's The Limit" Hackathon.*
 
@@ -14,7 +14,8 @@
 2. **Original IP, zero assets.** No third-party names, logos, or artwork. Every visual is drawn in Canvas code; every sound is procedural WebAudio. That keeps the demo link instant-load and the licensing clean.
 3. **Pure logic, tested.** Scoring, combo multipliers, rank thresholds, and the difficulty ramp live in a dependency-free module (`js/scoring.js`) with Node unit tests (6 passing). The browser game and the tests import the exact same code.
 4. **Screenshot-verified.** Menu, solo, and duel states are captured headlessly (`assets/shot-*.png`) and eyeballed before anything is submitted. This caught a real bug: an orb drawn after its lifetime expired produced a negative gradient radius and froze the render loop. Fixed by clamping age/radius — the kind of bug that only shows up when you actually look at the game.
-5. **Honest demo mode.** `?demo=solo` / `?demo=duel` freeze the clock and seed the HUD for booth attract screens and screenshots. Normal play never sets that flag.
+5. **Honest demo mode.** `?demo=duel` / `?demo=solo` / `?demo=attract` / `?demo=board` freeze the clock and seed the HUD for booth attract screens and screenshots. Normal play never sets that flag.
+6. **Competitor scan, then pivot.** Before submitting we surveyed the published Category 3 entries and found two problems: our working title collided with an earlier entry, and solo aim-trainers were the most crowded genre in the field. The fix was a rename (Booth Blitz → Duel Dash) and promoting our rarest feature — the same-screen 2P duel — to the headline, plus the standard booth package rivals had (attract screen, second-screen scoreboard, score card, idle auto-reset).
 
 ## Where Junie fits
 

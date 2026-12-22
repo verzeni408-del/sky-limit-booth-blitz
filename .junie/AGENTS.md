@@ -1,6 +1,6 @@
 # Project guidelines for Junie
 
-SKY LIMIT: Booth Blitz — a 60-second aim/reflex mini-game for esports booths,
+SKY LIMIT: Duel Dash — a 60-second aim/reflex mini-game for esports booths,
 built for the Cloud9 x JetBrains "Sky's The Limit" Hackathon (Event Mini Game).
 
 ## Stack and constraints

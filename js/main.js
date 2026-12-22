@@ -1,9 +1,12 @@
-// SKY LIMIT: Booth Blitz — a 60-second aim/reflex mini-game for esports booths.
+// SKY LIMIT: Duel Dash — two fans, one screen, sixty seconds.
 //
 // Design goals (booth reality):
-//  - Understandable in 3 seconds from two metres away: tap orbs, dodge traps.
-//  - One-minute rounds keep the queue moving; the score wall creates rematches.
-//  - Same-screen 2P duel turns one booth screen into a crowd magnet.
+//  - The headline is the same-screen 2P duel: split arena, multi-touch,
+//    loser steps aside, winner stays on. One booth screen, two players,
+//    and a crowd that can read the score from two metres away.
+//  - Solo is the warm-up / quiet-queue mode that feeds the leaderboard wall.
+//  - Booth package: idle attract screen, second-screen scoreboard (?board=1),
+//    downloadable score card, auto-reset back to attract when nobody plays.
 //  - Zero assets, zero build step: one link, instant load, any phone or venue PC.
 //
 // Original IP throughout. No third-party names, logos, or artwork.
@@ -38,7 +41,7 @@ window.addEventListener('resize', resize);
 
 /* ------------------------------------------------------------------ state */
 const game = {
-  state: 'menu', // menu | countdown | playing | paused | results
+  state: 'menu', // menu | attract | board | countdown | playing | paused | results
   mode: 'solo',  // solo | duel
   timeLeft: ROUND_SECONDS,
   elapsed: 0,
@@ -48,6 +51,9 @@ const game = {
   players: [],
   saved: false,
   demo: false,
+  boardOnly: false,   // ?board=1 second-screen scoreboard
+  lastInput: performance.now(),
+  lastResult: null,   // snapshot for the score-card download
 };
 
 function makePlayer(index, label, hue) {
@@ -87,33 +93,58 @@ function loadDaily() {
   return { day: todayKey(), best: 0 };
 }
 
-function renderBoard() {
-  const board = loadBoard();
-  const list = $('board-list');
-  list.innerHTML = '';
-  board.forEach((e) => {
+function fillBoardList(listEl, entries) {
+  listEl.innerHTML = '';
+  entries.forEach((e) => {
     const li = document.createElement('li');
     const name = document.createElement('span'); name.className = 'name'; name.textContent = e.name;
     const pts = document.createElement('span'); pts.className = 'pts'; pts.textContent = e.score.toLocaleString();
     li.append(name, pts);
-    list.appendChild(li);
+    listEl.appendChild(li);
   });
+}
+
+function renderBoard() {
+  const board = loadBoard();
+  fillBoardList($('board-list'), board);
   $('board-empty').style.display = board.length ? 'none' : 'block';
+  fillBoardList($('attract-list'), board.slice(0, 5));
+  $('attract-empty').style.display = board.length ? 'none' : 'block';
+  fillBoardList($('big-board-list'), board);
+  $('big-board-empty').style.display = board.length ? 'none' : 'block';
   const daily = loadDaily();
-  $('daily-best').textContent = daily.best > 0
+  const dailyText = daily.best > 0
     ? `Best score today: ${daily.best.toLocaleString()}`
     : 'Daily best resets at midnight — today\'s wall is open.';
+  $('daily-best').textContent = dailyText;
+  $('big-daily-best').textContent = dailyText;
 }
 
 /* ----------------------------------------------------------------- flow */
 function show(id) {
-  for (const s of ['menu', 'countdown', 'paused', 'results']) {
+  for (const s of ['menu', 'attract', 'board', 'countdown', 'paused', 'results']) {
     $(s).classList.toggle('hidden', s !== id);
   }
   $('btn-pause').classList.toggle('hidden', !(game.state === 'playing' || game.state === 'paused'));
 }
 
+const ATTRACT_AFTER_MS = 30000; // idle menu/results -> attract screen
+function poke() { game.lastInput = performance.now(); }
+function toAttract() {
+  game.state = 'attract';
+  game.players = [];
+  renderBoard();
+  show('attract');
+}
+function toBoard() {
+  game.state = 'board';
+  game.players = [];
+  renderBoard();
+  show('board');
+}
+
 function startGame(mode, { skipCountdown = false, startElapsed = 0 } = {}) {
+  poke();
   game.mode = mode;
   game.players = mode === 'duel'
     ? [makePlayer(0, 'PLAYER 1', 199), makePlayer(1, 'PLAYER 2', 38)]
@@ -137,6 +168,7 @@ function startGame(mode, { skipCountdown = false, startElapsed = 0 } = {}) {
 
 function endGame() {
   game.state = 'results';
+  poke();
   sfxFanfare();
   const [a, b] = game.players;
   const stats = $('result-stats');
@@ -180,11 +212,22 @@ function endGame() {
     }
     setTimeout(() => $('player-name').focus(), 350);
   }
+  game.lastResult = {
+    mode: game.mode,
+    title: $('result-title').textContent,
+    scoreText: $('result-score').textContent,
+    players: game.players.map((pl) => ({
+      label: pl.label, score: pl.score,
+      accuracy: accuracy(pl.hits, pl.shots), maxCombo: pl.maxCombo,
+    })),
+    day: todayKey(),
+  };
   show('results');
   renderBoard();
 }
 
 function toMenu() {
+  poke();
   game.state = 'menu';
   game.players = [];
   renderBoard();
@@ -230,6 +273,12 @@ function popup(p, x, y, text, color) {
 
 /* ----------------------------------------------------------------- input */
 function handleTap(x, y) {
+  if (game.state === 'menu' || game.state === 'results') {
+    // Booth auto-reset: nobody playing -> attract screen pulls the next pair in.
+    if (!game.demo && !game.boardOnly
+        && performance.now() - game.lastInput > ATTRACT_AFTER_MS) toAttract();
+    return;
+  }
   if (game.state !== 'playing') return;
   const p = game.mode === 'duel'
     ? game.players[x < W / 2 ? 0 : 1]
@@ -276,6 +325,49 @@ canvas.addEventListener('pointerdown', (e) => {
   handleTap(e.clientX, e.clientY);
 });
 
+/* ------------------------------------------------------------ score card */
+// A shareable PNG of the result — booth fans photograph/share these, and the
+// card doubles as the still frame at the end of the demo video.
+function downloadScoreCard() {
+  const r = game.lastResult;
+  if (!r) return;
+  const c = document.createElement('canvas');
+  c.width = 1200; c.height = 675;
+  const g = c.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, 0, 675);
+  bg.addColorStop(0, '#071a33'); bg.addColorStop(0.55, '#04101f'); bg.addColorStop(1, '#020913');
+  g.fillStyle = bg; g.fillRect(0, 0, 1200, 675);
+  g.strokeStyle = 'rgba(56,189,248,0.55)'; g.lineWidth = 4;
+  g.strokeRect(24, 24, 1152, 627);
+  g.textAlign = 'center';
+  g.fillStyle = '#7dd3fc'; g.font = '800 30px system-ui, sans-serif';
+  g.fillText('SKY LIMIT: DUEL DASH', 600, 105);
+  g.fillStyle = '#bae6fd'; g.font = '700 24px system-ui, sans-serif';
+  g.fillText(r.mode === 'duel' ? 'SAME-SCREEN DUEL · 60 SECONDS' : 'SOLO RUN · 60 SECONDS', 600, 148);
+  g.fillStyle = '#ffffff'; g.font = '900 84px system-ui, sans-serif';
+  g.fillText(r.title, 600, 262);
+  g.fillStyle = '#fde68a'; g.font = '900 120px system-ui, sans-serif';
+  g.fillText(r.scoreText, 600, 402);
+  g.font = '800 32px system-ui, sans-serif';
+  if (r.mode === 'duel') {
+    const [a, b] = r.players;
+    g.fillStyle = '#38bdf8';
+    g.fillText(`P1 accuracy ${a.accuracy}% · best combo x${multiplierForCombo(a.maxCombo)}`, 600, 478);
+    g.fillStyle = '#fbbf24';
+    g.fillText(`P2 accuracy ${b.accuracy}% · best combo x${multiplierForCombo(b.maxCombo)}`, 600, 528);
+  } else {
+    const a = r.players[0];
+    g.fillStyle = '#bae6fd';
+    g.fillText(`Accuracy ${a.accuracy}% · Max combo ${a.maxCombo}`, 600, 492);
+  }
+  g.fillStyle = '#93c5fd'; g.font = '700 24px system-ui, sans-serif';
+  g.fillText(`Two fans. One screen. Sixty seconds. · ${r.day}`, 600, 606);
+  const a = document.createElement('a');
+  a.download = `duel-dash-score-${r.day}.png`;
+  a.href = c.toDataURL('image/png');
+  a.click();
+}
+
 /* ---------------------------------------------------------------- update */
 function update(dt) {
   if (game.state === 'countdown') {
@@ -293,6 +385,12 @@ function update(dt) {
       show(null);
       sfxCount(true);
     }
+    return;
+  }
+  if (game.state === 'menu' || game.state === 'results') {
+    // Booth auto-reset: nobody playing -> attract screen pulls the next pair in.
+    if (!game.demo && !game.boardOnly
+        && performance.now() - game.lastInput > ATTRACT_AFTER_MS) toAttract();
     return;
   }
   if (game.state !== 'playing') return;
@@ -539,6 +637,12 @@ function frame(ts) {
 /* ---------------------------------------------------------------- wiring */
 $('btn-solo').addEventListener('click', () => { sfxClick(); startGame('solo'); });
 $('btn-duel').addEventListener('click', () => { sfxClick(); startGame('duel'); });
+$('btn-board').addEventListener('click', () => { sfxClick(); poke(); toBoard(); });
+$('btn-board-back').addEventListener('click', () => { sfxClick(); toMenu(); });
+$('btn-card').addEventListener('click', () => { sfxClick(); poke(); downloadScoreCard(); });
+$('attract').addEventListener('pointerdown', () => { sfxClick(); toMenu(); });
+window.addEventListener('pointerdown', poke);
+window.addEventListener('keydown', poke);
 $('btn-again').addEventListener('click', () => { sfxClick(); startGame(game.mode); });
 $('btn-menu').addEventListener('click', () => { sfxClick(); toMenu(); });
 $('btn-quit').addEventListener('click', () => { sfxClick(); toMenu(); });
@@ -589,8 +693,37 @@ renderBoard();
 show('menu');
 requestAnimationFrame(frame);
 
-// Demo/screenshot hooks: ?demo=solo or ?demo=duel opens mid-action.
+// Booth hooks: ?board=1 = second-screen scoreboard (live-updates via storage
+// events when the game screen saves a score). ?demo=* = attract/screenshot.
 const params = new URLSearchParams(location.search);
+if (params.get('board') === '1' || params.get('demo') === 'board') {
+  game.boardOnly = params.get('board') === '1';
+  if (params.get('demo') === 'board' && loadBoard().length === 0) {
+    // Screenshot seed only; a real scoreboard reads the saved wall as-is.
+    saveBoard([
+      { name: 'NOVA', score: 12450, day: todayKey() },
+      { name: 'KAI', score: 10980, day: todayKey() },
+      { name: 'RIN', score: 9420, day: todayKey() },
+      { name: 'JUN', score: 8310, day: todayKey() },
+      { name: 'MIO', score: 7200, day: todayKey() },
+    ]);
+  }
+  toBoard();
+}
+window.addEventListener('storage', (e) => {
+  if (e.key === BOARD_KEY || e.key === DAILY_KEY) renderBoard();
+});
+if (params.get('demo') === 'attract') {
+  game.demo = true;
+  if (loadBoard().length === 0) {
+    saveBoard([
+      { name: 'NOVA', score: 12450, day: todayKey() },
+      { name: 'KAI', score: 10980, day: todayKey() },
+      { name: 'RIN', score: 9420, day: todayKey() },
+    ]);
+  }
+  toAttract();
+}
 if (params.get('demo') === 'solo' || params.get('demo') === 'duel') {
   // Booth attract / screenshot mode: clock frozen, orbs linger, scores seeded
   // so the HUD shows a mid-run state. Normal play never sets this flag.
@@ -599,4 +732,4 @@ if (params.get('demo') === 'solo' || params.get('demo') === 'duel') {
   const seeds = [[3400, 12], [2650, 8]];
   game.players.forEach((p, i) => { p.score = seeds[i][0]; p.combo = seeds[i][1]; p.maxCombo = seeds[i][1]; });
 }
-window.__booth = { game, startGame, handleTap };
+window.__dueldash = { game, startGame, handleTap, toAttract, toBoard, downloadScoreCard };

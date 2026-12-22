@@ -3,36 +3,40 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>SKY LIMIT: Booth Blitz — 60-Second Aim Arena</title>
-<meta name="description" content="A 60-second aim and reflex mini-game built for esports booths: solo leaderboard runs and same-screen 2-player duels. Instant load, touch friendly, no installs.">
+<title>SKY LIMIT: Duel Dash — Same-Screen 2-Player Booth Duel</title>
+<meta name="description" content="Two fans, one screen, sixty seconds. SKY LIMIT: Duel Dash is a same-screen 2-player aim duel built for esports booths, with a solo leaderboard mode, attract screen, and second-screen scoreboard. Instant load, touch friendly, no installs.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%230ea5e9'/%3E%3Ccircle cx='50' cy='50' r='26' fill='%23ffffff'/%3E%3Ccircle cx='50' cy='50' r='12' fill='%230284c7'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<canvas id="game" aria-label="SKY LIMIT Booth Blitz game canvas"></canvas>
+<canvas id="game" aria-label="SKY LIMIT Duel Dash game canvas"></canvas>
 
 <div id="topbar">
-  <div id="brand">SKY LIMIT <span>BOOTH BLITZ</span></div>
+  <div id="brand">SKY LIMIT <span>DUEL DASH</span></div>
   <div id="top-actions">
     <button id="btn-mute" class="icon-btn" title="Mute (M)" aria-label="Toggle sound">🔊</button>
     <button id="btn-pause" class="icon-btn hidden" title="Pause (P)" aria-label="Pause game">⏸</button>
   </div>
 </div>
 
-<!-- MENU -->
+<!-- MENU: duel is the headline, solo is the warm-up -->
 <section id="menu" class="overlay">
   <div class="panel menu-panel">
-    <p class="kicker">60-SECOND AIM ARENA · BOOTH EDITION</p>
-    <h1>SKY LIMIT<br><span>BOOTH BLITZ</span></h1>
-    <p class="tagline">Tap the orbs. Chain the combo. Dodge the traps.<br>One minute. How high can you fly?</p>
+    <p class="kicker">TWO FANS · ONE SCREEN · SIXTY SECONDS</p>
+    <h1>SKY LIMIT<br><span>DUEL DASH</span></h1>
+    <p class="tagline">Grab a rival. Split the screen. Out-tap them before the clock dies.<br>Loser steps aside — winner stays on.</p>
+    <button id="btn-duel" class="mode-btn duel-hero">
+      <strong>⚔ 2P DUEL — HEAD TO HEAD</strong>
+      <small>same screen · split arena · multi-touch · 60s</small>
+    </button>
     <div class="mode-row">
       <button id="btn-solo" class="mode-btn primary">
         <strong>▶ SOLO RUN</strong>
-        <small>60s · chase the leaderboard</small>
+        <small>warm up · chase the leaderboard</small>
       </button>
-      <button id="btn-duel" class="mode-btn duel">
-        <strong>⚔ 2P DUEL</strong>
-        <small>same screen · split arena</small>
+      <button id="btn-board" class="mode-btn">
+        <strong>🏆 SCOREBOARD</strong>
+        <small>second-screen booth wall</small>
       </button>
     </div>
     <div class="legend">
@@ -59,7 +63,35 @@
         <p class="muted" id="daily-best"></p>
       </div>
     </div>
-    <p class="hint">Mouse or touch · multi-touch duel supported · <b>P</b> pause · <b>M</b> mute</p>
+    <p class="hint">Mouse or touch · multi-touch duel supported · <b>D</b> duel · <b>Enter</b> solo · <b>P</b> pause · <b>M</b> mute</p>
+  </div>
+</section>
+
+<!-- ATTRACT: idle booth screen, any tap wakes it -->
+<section id="attract" class="overlay hidden">
+  <div class="attract-inner">
+    <p class="kicker">TWO FANS · ONE SCREEN · SIXTY SECONDS</p>
+    <h1>SKY LIMIT<br><span>DUEL DASH</span></h1>
+    <p class="attract-cta">⚔ TAP TO DUEL ⚔</p>
+    <p class="tagline">Out-tap your rival. Loser steps aside, winner stays on.</p>
+    <div class="attract-board">
+      <h2>🏆 BOOTH WALL — TOP 5</h2>
+      <ol id="attract-list"></ol>
+      <p id="attract-empty" class="muted">The wall is empty. First duel writes history.</p>
+    </div>
+  </div>
+</section>
+
+<!-- SCOREBOARD: second-screen leaderboard (?board=1) -->
+<section id="board" class="overlay hidden">
+  <div class="panel board-panel">
+    <p class="kicker">SKY LIMIT: DUEL DASH · BOOTH WALL</p>
+    <h2 class="board-title">🏆 LEADERBOARD</h2>
+    <ol id="big-board-list"></ol>
+    <p id="big-board-empty" class="muted">No scores yet — run a Solo to claim the wall.</p>
+    <p class="muted" id="big-daily-best"></p>
+    <p class="hint">Duel winners take the screen · Solo runs take the wall · updates live</p>
+    <button id="btn-board-back" class="mode-btn slim"><strong>☰ BACK TO MENU</strong></button>
   </div>
 </section>
 
@@ -89,6 +121,7 @@
     <p id="save-note" class="muted"></p>
     <div class="mode-row">
       <button id="btn-again" class="mode-btn primary"><strong>↻ PLAY AGAIN</strong></button>
+      <button id="btn-card" class="mode-btn duel"><strong>🪪 SCORE CARD</strong></button>
       <button id="btn-menu" class="mode-btn"><strong>☰ MENU</strong></button>
     </div>
   </div>

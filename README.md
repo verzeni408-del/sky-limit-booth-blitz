@@ -1,17 +1,18 @@
-# SKY LIMIT: Booth Blitz
+# SKY LIMIT: Duel Dash
 
-**A 60-second aim & reflex arena built for esports booths.**
-One link, instant load, no installs — tap the orbs, chain the combo, dodge the traps, and get your name on the booth wall.
+**Two fans. One screen. Sixty seconds.**
+SKY LIMIT: Duel Dash is a same-screen 2-player aim duel built for esports booths: split arena, multi-touch, loser steps aside, winner stays on. A solo leaderboard mode warms up the queue, and a booth package (attract screen, second-screen scoreboard, score cards) runs the wall. One link, instant load, no installs.
 
-![Menu](assets/shot-menu.png)
+![Menu — duel first](assets/shot-menu.png)
 
 ## Why a booth game?
 
-A venue booth has three hard constraints: a queue of fans, a screen everyone can see, and about a minute of attention per person. Booth Blitz is designed around exactly that:
+A venue booth has three hard constraints: a queue of fans, a screen everyone can see, and about a minute of attention per person. Duel Dash is designed around exactly that:
 
+- **The duel is the headline.** Two fans share one screen in a split arena with independent targets, combos, and scores. Multi-touch means both play at once; the loser steps aside and the winner stays on, so the queue itself becomes the tournament.
 - **Understandable in 3 seconds** from two metres away — big glowing orbs, one verb: tap.
 - **60-second rounds** keep the queue moving, while the persistent leaderboard and rank ladder (Rookie → Sky Limit) pull people back for "one more run".
-- **Same-screen 2P duel** turns a single booth screen into a crowd magnet: split arena, independent targets/combos, multi-touch supported, winner banner at time-up.
+- **Booth package included**: idle attract screen with tap-to-duel, second-screen scoreboard (`?board=1`, live-updates from the game screen), downloadable PNG score card, and auto-reset to attract after 30 idle seconds.
 - **Zero friction**: pure HTML/CSS/JS, no assets, no build step, procedural audio. It runs on a venue PC, a tablet, or a fan's phone from the same link.
 
 ## How to play
@@ -27,15 +28,17 @@ A venue booth has three hard constraints: a queue of fans, a screen everyone can
 - The last 10 seconds are **Frenzy**: spawn rate spikes for a photo-finish ending.
 - Solo results show accuracy, max combo, and your rank, then save to the top-10 booth leaderboard (local storage) with a daily-best tracker.
 
+![2P duel — the headline mode](assets/shot-duel.png)
+![Attract screen](assets/shot-attract.png)
+![Second-screen scoreboard](assets/shot-board.png)
 ![Solo run](assets/shot-solo.png)
-![2P duel](assets/shot-duel.png)
 
 ## Controls
 
 - **Mouse / touch** — tap orbs (multi-touch works in duel)
-- **Enter** — solo run · **D** — duel · **P / Esc** — pause · **M** — mute · **R** — rematch
+- **D** — duel · **Enter** — solo run · **P / Esc** — pause · **M** — mute · **R** — rematch
 
-Demo/attract mode for booth screens and screenshots: `?demo=solo` or `?demo=duel` (clock frozen, orbs linger).
+Booth URLs: `?board=1` second-screen scoreboard (live-updates when a score is saved on the game screen). Demo/screenshot hooks: `?demo=duel`, `?demo=solo`, `?demo=attract`, `?demo=board` (clock frozen, HUD seeded; normal play never sets these).
 
 ## Tech
 

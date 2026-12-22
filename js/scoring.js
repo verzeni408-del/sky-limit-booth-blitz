@@ -1,4 +1,4 @@
-// Pure scoring helpers for SKY LIMIT: Booth Blitz.
+// Pure scoring helpers for SKY LIMIT: Duel Dash.
 // Kept dependency-free so the same module runs in the browser and in Node tests.
 
 export const TARGET_POINTS = {
