@@ -5,6 +5,8 @@ SKY LIMIT: Duel Dash is a same-screen 2-player aim duel built for esports booths
 
 ![Menu — duel first](assets/shot-menu.png)
 
+▶ **Demo video (64s, real gameplay):** [assets/demo-duel-dash.mp4](assets/demo-duel-dash.mp4)
+
 ## Why a booth game?
 
 A venue booth has three hard constraints: a queue of fans, a screen everyone can see, and about a minute of attention per person. Duel Dash is designed around exactly that:
