@@ -22,7 +22,7 @@
 <!-- MENU: duel is the headline, solo is the warm-up -->
 <section id="menu" class="overlay">
   <div class="panel menu-panel">
-    <p class="kicker">TWO FANS · ONE SCREEN · SIXTY SECONDS</p>
+    <p class="kicker">CLOUD9 × JETBRAINS · EVENT MINI GAME</p>
     <h1>SKY LIMIT<br><span>DUEL DASH</span></h1>
     <p class="tagline">Grab a rival. Split the screen. Out-tap them before the clock dies.<br>Loser steps aside — winner stays on.</p>
     <button id="btn-duel" class="mode-btn duel-hero">
@@ -39,12 +39,13 @@
         <small>second-screen booth wall</small>
       </button>
     </div>
-    <div class="legend">
-      <span><i class="dot normal"></i> Orb +100</span>
-      <span><i class="dot gold"></i> Gold +300</span>
-      <span><i class="dot trap"></i> Trap −150</span>
-      <span>Combo ×5 max</span>
+    <div class="legend" aria-label="How to play">
+      <span><i class="dot normal"></i> CYAN / MAGENTA ORB<b>+100</b></span>
+      <span><i class="dot gold"></i> GOLD ★<b>+300</b></span>
+      <span><i class="dot trap"></i> TRAP ✕<b>−150</b></span>
     </div>
+    <p class="combo-rule">COMBO: +1× every 5 hits · max ×5 · breaks on miss, trap, or faded orb</p>
+    <p class="combo-rule duel-rule"><span class="p1c">P1 cyan, left side only</span> · <span class="p2c">P2 magenta, right side only</span></p>
     <div class="menu-cols">
       <div class="board-box">
         <h2>🏆 Booth Leaderboard</h2>
@@ -55,15 +56,22 @@
         <h2>🎖 Rank Ladder</h2>
         <ul class="ranks">
           <li><span>Rookie</span><b>0+</b></li>
-          <li><span>Contender</span><b>2,500+</b></li>
-          <li><span>Pro</span><b>5,000+</b></li>
-          <li><span>Elite</span><b>8,000+</b></li>
-          <li class="top"><span>Sky Limit</span><b>11,000+</b></li>
+          <li><span>Contender</span><b>3,000+</b></li>
+          <li><span>Pro</span><b>6,000+</b></li>
+          <li><span>Elite</span><b>9,500+</b></li>
+          <li class="top"><span>Sky Limit</span><b>13,000+</b></li>
         </ul>
+        <p class="muted">Same ladder for Solo scores and Duel-winner scores — identical thresholds.</p>
         <p class="muted" id="daily-best"></p>
       </div>
     </div>
-    <p class="hint">Mouse or touch · multi-touch duel supported · <b>D</b> duel · <b>Enter</b> solo · <b>P</b> pause · <b>M</b> mute</p>
+    <p class="proof">Built for Cloud9 × JetBrains with Junie CLI + <code>.junie</code> guidelines ·
+      <a href="https://github.com/verzeni408-del/sky-limit-booth-blitz" target="_blank" rel="noopener">Repo</a> ·
+      <a href="https://github.com/verzeni408-del/sky-limit-booth-blitz#readme" target="_blank" rel="noopener">README</a> ·
+      <a href="https://github.com/verzeni408-del/sky-limit-booth-blitz/blob/main/assets/demo-duel-dash.mp4" target="_blank" rel="noopener">Video</a> ·
+      <a href="https://github.com/verzeni408-del/sky-limit-booth-blitz/blob/main/AI_SHOWCASE.md" target="_blank" rel="noopener">AI workflow</a> ·
+      <a href="https://github.com/verzeni408-del/sky-limit-booth-blitz/blob/main/LICENSE" target="_blank" rel="noopener">MIT license</a></p>
+    <p class="hint">Mouse or touch · multi-touch duel · <b>D</b> duel · <b>Enter</b> solo · <b>P</b> pause · <b>M</b> mute</p>
   </div>
 </section>
 
@@ -88,9 +96,9 @@
     <p class="kicker">SKY LIMIT: DUEL DASH · BOOTH WALL</p>
     <h2 class="board-title">🏆 LEADERBOARD</h2>
     <ol id="big-board-list"></ol>
-    <p id="big-board-empty" class="muted">No scores yet — run a Solo to claim the wall.</p>
+    <p id="big-board-empty" class="muted">No scores yet — Solo or a Duel win claims the wall.</p>
     <p class="muted" id="big-daily-best"></p>
-    <p class="hint">Duel winners take the screen · Solo runs take the wall · updates live</p>
+    <p class="hint">Solo scores and Duel-winner scores share one wall, one rank ladder · updates live</p>
     <button id="btn-board-back" class="mode-btn slim"><strong>☰ BACK TO MENU</strong></button>
   </div>
 </section>
@@ -110,6 +118,7 @@
 <!-- RESULTS -->
 <section id="results" class="overlay hidden">
   <div class="panel results-panel">
+    <p class="kicker">CLOUD9 × JETBRAINS · SKY LIMIT: DUEL DASH</p>
     <p class="kicker" id="result-kicker">TIME UP</p>
     <h2 id="result-title">Sky Limit</h2>
     <div id="result-score">0</div>
@@ -120,7 +129,7 @@
     </div>
     <p id="save-note" class="muted"></p>
     <div class="mode-row">
-      <button id="btn-again" class="mode-btn primary"><strong>↻ PLAY AGAIN</strong></button>
+      <button id="btn-again" class="mode-btn primary"><strong>↻ REMATCH</strong></button>
       <button id="btn-card" class="mode-btn duel"><strong>🪪 SCORE CARD</strong></button>
       <button id="btn-menu" class="mode-btn"><strong>☰ MENU</strong></button>
     </div>

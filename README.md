@@ -5,7 +5,7 @@ SKY LIMIT: Duel Dash is a same-screen 2-player aim duel built for esports booths
 
 ![Menu — duel first](assets/shot-menu.png)
 
-▶ **Demo video (64s, real gameplay):** [assets/demo-duel-dash.mp4](assets/demo-duel-dash.mp4)
+▶ **Demo video (24s, real gameplay):** [assets/demo-duel-dash.mp4](assets/demo-duel-dash.mp4)
 
 ## Why a booth game?
 
@@ -34,6 +34,7 @@ A venue booth has three hard constraints: a queue of fans, a screen everyone can
 ![Attract screen](assets/shot-attract.png)
 ![Second-screen scoreboard](assets/shot-board.png)
 ![Solo run](assets/shot-solo.png)
+![Duel result — winner stays](assets/shot-results.png)
 
 ## Controls
 
@@ -55,7 +56,7 @@ Booth URLs: `?board=1` second-screen scoreboard (live-updates when a score is sa
 Built for the **Cloud9 x JetBrains "Sky's The Limit" Hackathon** (Event Mini Game category).
 
 - **Junie CLI 26.9.7** (JetBrains' terminal coding agent) is installed and used on this project; project guidelines for Junie live in [`.junie/AGENTS.md`](.junie/AGENTS.md).
-- The All Products Pack + AI Ultimate activation from the hackathon is being redeemed to the team JetBrains account so Junie runs on the AI Ultimate plan for review/refactor passes before submission.
+- Hackathon All Products Pack + AI Ultimate codes arrived 23 Dec 2026; account activation is the remaining browser step before a live Junie review session. Junie CLI itself is installed and version-verified, and it refused to run unauthenticated — see [AI_SHOWCASE.md](AI_SHOWCASE.md) for exactly what has and has not happened.
 - Full workflow story: [AI_SHOWCASE.md](AI_SHOWCASE.md).
 
 ## Run locally

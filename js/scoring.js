@@ -24,10 +24,10 @@ export function pointsForHit(type, comboBefore) {
  *  only a genuinely fast, accurate run reaches Sky Limit. */
 export const RANKS = [
   { min: 0, title: 'Rookie' },
-  { min: 2500, title: 'Contender' },
-  { min: 5000, title: 'Pro' },
-  { min: 8000, title: 'Elite' },
-  { min: 11000, title: 'Sky Limit' },
+  { min: 3000, title: 'Contender' },
+  { min: 6000, title: 'Pro' },
+  { min: 9500, title: 'Elite' },
+  { min: 13000, title: 'Sky Limit' },
 ];
 
 export function rankForScore(score) {

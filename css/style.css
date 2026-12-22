@@ -218,3 +218,35 @@ h1 span { font-size: .62em; letter-spacing: 6px; }
 #big-board-list .name { flex: 1; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #big-board-list .pts { font-weight: 900; font-variant-numeric: tabular-nums; }
 #btn-board-back { margin: 16px auto 0; }
+
+/* Admin pass: how-to-play readable from 2m, duel identity, compact boards */
+.legend { gap: 26px; margin: 16px 0 6px; font-size: 17px; font-weight: 800; letter-spacing: .5px; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.legend b { color: #fde68a; font-size: 22px; }
+.dot { width: 30px; height: 30px; margin-right: 0; box-shadow: 0 0 16px rgba(56,189,248,.8); }
+.dot.normal { background: radial-gradient(circle at 35% 35%, #fff, #22d3ee 55%, #0e7490); }
+.combo-rule { font-size: clamp(15px,2.6vw,19px); font-weight: 900; letter-spacing: .6px; color: #e0f2fe; margin: 4px 0; }
+.duel-rule { font-size: clamp(13px,2.2vw,16px); }
+.p1c { color: #67e8f9; } .p2c { color: #f0abfc; }
+.menu-cols { margin-top: 8px; }
+.board-box { padding: 9px 13px; flex-basis: 230px; }
+.board-box h2 { font-size: 13px; margin-bottom: 5px; }
+#board-list li, .ranks li { padding: 2px; font-size: 13px; }
+.mode-btn:disabled { opacity: .45; pointer-events: none; }
+.menu-panel { padding: 16px 24px 12px; }
+.menu-panel h1 { font-size: clamp(36px,7vw,56px); margin: 4px 0; }
+.menu-panel .tagline { font-size: 15px; }
+.menu-panel .mode-row { margin: 10px 0 2px; }
+.menu-panel .mode-btn { padding: 12px 16px; }
+#menu { align-items: flex-start; }
+.menu-panel { margin: auto; }
+
+.proof{font-size:13px;color:#bae6fd;margin-top:8px;line-height:1.5}.proof a{color:#7dd3fc;font-weight:800}
+.menu-panel h1{font-size:clamp(30px,5.5vw,44px)}
+.menu-panel .tagline{font-size:13.5px}
+.legend{font-size:14px;gap:16px;margin:10px 0 2px;flex-wrap:nowrap}
+.legend b{font-size:18px}.dot{width:24px;height:24px}
+.combo-rule{font-size:15px}
+.duel-rule{font-size:13px}
+.menu-panel .mode-btn strong{font-size:17px}
+.board-box{font-size:12px}

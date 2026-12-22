@@ -59,6 +59,8 @@ const game = {
 function makePlayer(index, label, hue) {
   return {
     index, label, hue,
+    orb: index === 1 ? ['#fdf4ff', '#e879f9', '#a21caf'] : ['#ffffff', '#22d3ee', '#0e7490'],
+    accent: index === 1 ? '#f0abfc' : '#67e8f9',
     region: { x: 0, y: 0, w: W, h: H },
     score: 0, combo: 0, maxCombo: 0, hits: 0, shots: 0,
     targets: [], popups: [], particles: [], rings: [],
@@ -66,6 +68,12 @@ function makePlayer(index, label, hue) {
   };
 }
 
+function clampTargets() {
+  for (const p of game.players) for (const t of p.targets) {
+    t.x = Math.min(p.region.x + p.region.w - t.r, Math.max(p.region.x + t.r, t.x));
+    t.y = Math.min(H - t.r, Math.max(118 + t.r, t.y));
+  }
+}
 function layoutRegions() {
   const ps = game.players;
   if (game.mode === 'duel' && ps.length === 2) {
@@ -74,6 +82,7 @@ function layoutRegions() {
   } else if (ps.length) {
     ps[0].region = { x: 0, y: 0, w: W, h: H };
   }
+  clampTargets();
 }
 
 /* ------------------------------------------------------------- leaderboard */
@@ -81,8 +90,10 @@ function loadBoard() {
   try { return JSON.parse(localStorage.getItem(BOARD_KEY)) || []; }
   catch { return []; }
 }
+const boardChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('skylimit.board') : null;
 function saveBoard(board) {
   try { localStorage.setItem(BOARD_KEY, JSON.stringify(board)); } catch { /* private mode */ }
+  try { boardChannel?.postMessage('board'); } catch { /* ignore */ }
 }
 function todayKey() { return new Date().toISOString().slice(0, 10); }
 function loadDaily() {
@@ -147,7 +158,7 @@ function startGame(mode, { skipCountdown = false, startElapsed = 0 } = {}) {
   poke();
   game.mode = mode;
   game.players = mode === 'duel'
-    ? [makePlayer(0, 'PLAYER 1', 199), makePlayer(1, 'PLAYER 2', 38)]
+    ? [makePlayer(0, 'P1', 187), makePlayer(1, 'P2', 300)]
     : [makePlayer(0, 'SOLO', 199)];
   layoutRegions();
   game.elapsed = startElapsed;
@@ -157,7 +168,8 @@ function startGame(mode, { skipCountdown = false, startElapsed = 0 } = {}) {
     game.state = 'playing';
     show(null);
     // Pre-seed targets so screenshots/demos open mid-action.
-    for (const p of game.players) for (let i = 0; i < 4; i++) spawnTarget(p, true);
+    if (mode === 'duel') { for (let i = 0; i < 4; i++) spawnMirrored(); }
+    else for (let i = 0; i < 4; i++) spawnTarget(game.players[0], true);
   } else {
     game.state = 'countdown';
     game.countdownT = 3.2;
@@ -168,6 +180,10 @@ function startGame(mode, { skipCountdown = false, startElapsed = 0 } = {}) {
 
 function endGame() {
   game.state = 'results';
+  game.resultsAt = performance.now();
+  for (const p of game.players) p.targets = []; // no orbs spawning/showing behind panel
+  for (const id of ['btn-again', 'btn-menu']) $(id).disabled = true;
+  setTimeout(() => { for (const id of ['btn-again', 'btn-menu']) $(id).disabled = false; }, 1000);
   poke();
   sfxFanfare();
   const [a, b] = game.players;
@@ -183,15 +199,37 @@ function endGame() {
   };
 
   if (game.mode === 'duel') {
-    $('result-kicker').textContent = 'DUEL RESULT';
-    $('result-title').textContent = a.score === b.score ? 'DEAD HEAT!' : (a.score > b.score ? 'PLAYER 1 WINS!' : 'PLAYER 2 WINS!');
+    $('result-kicker').textContent = 'DUEL RESULT · WINNER STAYS — NEXT CHALLENGER';
+    let tieNote = '';
+    let duelWinner = a.score === b.score ? null : (a.score > b.score ? a : b);
+    if (!duelWinner) { // tie-break: accuracy, then best combo, then hits
+      const key = (p) => [accuracy(p.hits, p.shots), p.maxCombo, p.hits];
+      const ka = key(a), kb = key(b);
+      for (let i = 0; i < 3 && !duelWinner; i++) {
+        if (ka[i] !== kb[i]) {
+          duelWinner = ka[i] > kb[i] ? a : b;
+          tieNote = ` Tie-break: ${['accuracy', 'best combo', 'orbs hit'][i]}.`;
+        }
+      }
+    }
+    game.duelWinner = duelWinner;
+    $('result-title').textContent = duelWinner ? `${duelWinner.label} WINS!` : 'DEAD HEAT!';
     $('result-score').textContent = `${a.score.toLocaleString()} : ${b.score.toLocaleString()}`;
     addStat(`${accuracy(a.hits, a.shots)}%`, 'P1 ACCURACY', 'p1');
     addStat(`×${multiplierForCombo(a.maxCombo)}`, 'P1 BEST COMBO', 'p1');
     addStat(`${accuracy(b.hits, b.shots)}%`, 'P2 ACCURACY', 'p2');
     addStat(`×${multiplierForCombo(b.maxCombo)}`, 'P2 BEST COMBO', 'p2');
-    $('save-row').style.display = 'none';
-    $('save-note').textContent = 'Duel scores stay off the wall — run a Solo to claim a rank.';
+    const winner = game.duelWinner;
+    if (winner) {
+      $('save-row').style.display = 'flex';
+      $('btn-save').disabled = false;
+      $('player-name').placeholder = `${winner.label} WINNER NAME`;
+      $('save-note').textContent = `Winner stays on — next challenger steps up.${tieNote} ${winner.label} also takes the wall: ${winner.score.toLocaleString()} = ${rankForScore(winner.score)}, same rank ladder as Solo.`;
+      setTimeout(() => $('player-name').focus(), 1100);
+    } else {
+      $('save-row').style.display = 'none';
+      $('save-note').textContent = 'Dead heat even after tie-breaks — no winner, no wall entry. Rematch?';
+    }
   } else {
     const rank = rankForScore(a.score);
     const next = nextRank(a.score);
@@ -235,23 +273,33 @@ function toMenu() {
 }
 
 /* -------------------------------------------------------------- spawning */
-function spawnTarget(p, anywhere = false) {
+function spawnTarget(p, anywhere = false, spec = null) {
   const d = difficultyAt(game.elapsed, ROUND_SECONDS);
-  const r = d.radiusMin + Math.random() * (d.radiusMax - d.radiusMin);
+  const r = spec?.r ?? (d.radiusMin + Math.random() * (d.radiusMax - d.radiusMin));
   const roll = Math.random();
-  const type = roll < d.goldChance ? 'gold' : roll < d.goldChance + d.trapChance ? 'trap' : 'normal';
+  const type = spec?.type ?? (roll < d.goldChance ? 'gold' : roll < d.goldChance + d.trapChance ? 'trap' : 'normal');
   const pad = r + 14;
   const topPad = 118; // keep targets clear of the HUD
-  const x = p.region.x + pad + Math.random() * Math.max(10, p.region.w - pad * 2);
-  const y = topPad + pad + Math.random() * Math.max(10, p.region.h - topPad - pad * 2);
-  p.targets.push({
-    x, y, r: type === 'gold' ? r * 0.78 : r, type,
+  const relX = spec?.relX ?? (pad + Math.random() * Math.max(10, p.region.w - pad * 2));
+  const y = spec?.y ?? (topPad + pad + Math.random() * Math.max(10, p.region.h - topPad - pad * 2));
+  const t = {
+    x: p.region.x + Math.min(p.region.w - pad, Math.max(pad, relX)), y,
+    r: type === 'gold' ? r * 0.78 : r, type,
     born: performance.now(),
     life: (type === 'gold' ? d.lifetimeMs * 0.72 : d.lifetimeMs) * (game.demo ? 14 : 1),
-    drift: (Math.random() - 0.5) * 26,
+    drift: spec?.drift ?? (Math.random() - 0.5) * 26,
     wobble: Math.random() * Math.PI * 2,
     anywhere,
-  });
+  };
+  p.targets.push(t);
+  return { r, type, relX, y, drift: t.drift };
+}
+/** Duel fairness: both sides get the mirrored orb at the same instant —
+ *  same type, size, height and mirrored position. Skill decides, not luck. */
+function spawnMirrored() {
+  const [a, b] = game.players;
+  const spec = spawnTarget(a, true);
+  spawnTarget(b, true, { ...spec, relX: b.region.w - spec.relX, drift: -spec.drift });
 }
 
 function burst(p, x, y, color, n = 16) {
@@ -308,7 +356,7 @@ function handleTap(x, y) {
         const mult = multiplierForCombo(p.combo - 1);
         popup(p, t.x, t.y - t.r, `+${pts}${mult > 1 ? ` ×${mult}` : ''}`,
           t.type === 'gold' ? '#fde68a' : '#bae6fd');
-        burst(p, t.x, t.y, t.type === 'gold' ? '#facc15' : '#38bdf8', t.type === 'gold' ? 26 : 15);
+        burst(p, t.x, t.y, t.type === 'gold' ? '#facc15' : p.orb[1], t.type === 'gold' ? 26 : 15);
         if (t.type === 'gold') sfxGold(); else sfxHit(p.combo);
       }
       return;
@@ -322,6 +370,7 @@ function handleTap(x, y) {
 
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
+  try { canvas.setPointerCapture(e.pointerId); } catch { /* mouse/no capture */ }
   handleTap(e.clientX, e.clientY);
 });
 
@@ -343,7 +392,7 @@ function downloadScoreCard() {
   g.fillStyle = '#7dd3fc'; g.font = '800 30px system-ui, sans-serif';
   g.fillText('SKY LIMIT: DUEL DASH', 600, 105);
   g.fillStyle = '#bae6fd'; g.font = '700 24px system-ui, sans-serif';
-  g.fillText(r.mode === 'duel' ? 'SAME-SCREEN DUEL · 60 SECONDS' : 'SOLO RUN · 60 SECONDS', 600, 148);
+  g.fillText(r.mode === 'duel' ? 'SAME-SCREEN DUEL · WINNER STAYS' : 'SOLO RUN · 60 SECONDS', 600, 170);
   g.fillStyle = '#ffffff'; g.font = '900 84px system-ui, sans-serif';
   g.fillText(r.title, 600, 262);
   g.fillStyle = '#fde68a'; g.font = '900 120px system-ui, sans-serif';
@@ -353,7 +402,7 @@ function downloadScoreCard() {
     const [a, b] = r.players;
     g.fillStyle = '#38bdf8';
     g.fillText(`P1 accuracy ${a.accuracy}% · best combo x${multiplierForCombo(a.maxCombo)}`, 600, 478);
-    g.fillStyle = '#fbbf24';
+    g.fillStyle = '#f0abfc';
     g.fillText(`P2 accuracy ${b.accuracy}% · best combo x${multiplierForCombo(b.maxCombo)}`, 600, 528);
   } else {
     const a = r.players[0];
@@ -384,6 +433,10 @@ function update(dt) {
       game.state = 'playing';
       show(null);
       sfxCount(true);
+      // Opening rhythm: arena is alive from second one (solo 3, duel 2/side).
+      if (game.mode === 'duel') { spawnMirrored(); spawnMirrored(); }
+      else for (let i = 0; i < 3; i++) spawnTarget(game.players[0], true);
+      for (const p of game.players) p.spawnTimer = 350;
     }
     return;
   }
@@ -403,15 +456,26 @@ function update(dt) {
 
   const now = performance.now();
   const d = difficultyAt(game.elapsed, ROUND_SECONDS);
+  if (game.mode === 'duel') {
+    const a = game.players[0];
+    a.spawnTimer -= dt * 1000;
+    if (a.spawnTimer <= 0 && game.players.every((p) => p.targets.length < d.maxTargets)) {
+      spawnMirrored();
+      a.spawnTimer = d.spawnMs * (0.75 + Math.random() * 0.5);
+    }
+  }
   for (const p of game.players) {
-    p.spawnTimer -= dt * 1000;
-    if (p.spawnTimer <= 0 && p.targets.length < d.maxTargets) {
-      spawnTarget(p);
-      p.spawnTimer = d.spawnMs * (0.75 + Math.random() * 0.5);
+    if (game.mode !== 'duel') {
+      p.spawnTimer -= dt * 1000;
+      if (p.spawnTimer <= 0 && p.targets.length < d.maxTargets) {
+        spawnTarget(p);
+        p.spawnTimer = d.spawnMs * (0.75 + Math.random() * 0.5);
+      }
     }
     for (let i = p.targets.length - 1; i >= 0; i--) {
       const t = p.targets[i];
       t.x += t.drift * dt;
+      t.x = Math.min(p.region.x + p.region.w - t.r, Math.max(p.region.x + t.r, t.x)); // never crosses divider
       t.wobble += dt * 3;
       if (now - t.born > t.life) {
         p.targets.splice(i, 1);
@@ -482,13 +546,13 @@ function drawBackground(now) {
   }
 }
 
-function drawTarget(t, now) {
+function drawTarget(t, now, p) {
   const age = Math.min(1, (now - t.born) / t.life);
   const appear = Math.min(1, (now - t.born) / 130);
   const shrink = age > 0.72 ? Math.max(0.2, 1 - (age - 0.72) / 0.28 * 0.55) : 1;
   const r = Math.max(1, t.r * appear * shrink * (1 + Math.sin(t.wobble) * 0.03));
   const colors = {
-    normal: ['#ffffff', '#38bdf8', '#0369a1'],
+    normal: (p && p.orb) || ['#ffffff', '#22d3ee', '#0e7490'],
     gold: ['#fff7cc', '#facc15', '#b45309'],
     trap: ['#fecaca', '#ef4444', '#7f1d1d'],
   }[t.type];
@@ -562,7 +626,7 @@ function drawHud(p) {
   const align = game.mode === 'duel' ? 'center' : 'left';
   ctx.textAlign = align;
   ctx.font = '800 13px system-ui, sans-serif';
-  ctx.fillStyle = p.index === 1 ? '#fcd34d' : '#7dd3fc';
+  ctx.fillStyle = p.accent;
   ctx.fillText(game.mode === 'duel' ? p.label : 'SCORE', labelX, 66);
   ctx.font = '900 40px system-ui, sans-serif';
   ctx.fillStyle = '#ffffff';
@@ -584,11 +648,18 @@ function draw(now) {
   drawBackground(now);
 
   if (game.mode === 'duel' && game.players.length === 2 && game.state !== 'menu') {
-    ctx.strokeStyle = 'rgba(125,211,252,0.5)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([10, 8]);
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, 'rgba(103,232,249,0.95)');
+    grad.addColorStop(0.5, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(1, 'rgba(240,171,252,0.95)');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 5;
+    ctx.shadowColor = 'rgba(255,255,255,.8)'; ctx.shadowBlur = 14;
     ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.shadowBlur = 0;
+    ctx.font = '900 30px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#67e8f9'; ctx.fillText('P1', W / 4, H - 26);
+    ctx.fillStyle = '#f0abfc'; ctx.fillText('P2', (3 * W) / 4, H - 26);
   }
 
   for (const p of game.players) {
@@ -596,7 +667,7 @@ function draw(now) {
       ctx.fillStyle = `rgba(${p.flashColor},${p.flash * 0.55})`;
       ctx.fillRect(p.region.x, 0, p.region.w, H);
     }
-    for (const t of p.targets) drawTarget(t, now);
+    for (const t of p.targets) drawTarget(t, now, p);
     for (const q of p.particles) {
       ctx.globalAlpha = 1 - q.age / q.life;
       ctx.fillStyle = q.color;
@@ -660,13 +731,16 @@ $('player-name').addEventListener('keydown', (e) => {
 });
 
 function saveScore() {
-  if (game.saved || game.mode !== 'solo') return;
-  const name = ($('player-name').value.trim() || 'PLAYER').toUpperCase().slice(0, 10);
-  const board = insertScore(loadBoard(), { name, score: game.players[0].score, day: todayKey() });
+  if (game.saved) return;
+  const scorer = game.mode === 'duel' ? game.duelWinner : game.players[0];
+  if (!scorer) return;
+  const fallback = game.mode === 'duel' ? scorer.label : 'PLAYER';
+  const name = ($('player-name').value.trim() || fallback).toUpperCase().slice(0, 10);
+  const board = insertScore(loadBoard(), { name, score: scorer.score, day: todayKey(), mode: game.mode });
   saveBoard(board);
   game.saved = true;
   $('btn-save').disabled = true;
-  const place = board.findIndex((e) => e.name === name && e.score === game.players[0].score) + 1;
+  const place = board.findIndex((e) => e.name === name && e.score === scorer.score) + 1;
   $('save-note').textContent = place > 0
     ? `Saved — you are #${place} on the booth wall.`
     : 'Saved. The wall keeps only the top 10 — run it back.';
@@ -684,7 +758,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'm') $('btn-mute').click();
   else if (game.state === 'menu' && k === 'enter') startGame('solo');
   else if (game.state === 'menu' && k === 'd') startGame('duel');
-  else if (game.state === 'results' && k === 'r') startGame(game.mode);
+  else if (game.state === 'results' && k === 'r' && performance.now() - (game.resultsAt || 0) > 1000) startGame(game.mode);
 });
 
 /* ------------------------------------------------------------------ boot */
@@ -713,6 +787,7 @@ if (params.get('board') === '1' || params.get('demo') === 'board') {
 window.addEventListener('storage', (e) => {
   if (e.key === BOARD_KEY || e.key === DAILY_KEY) renderBoard();
 });
+boardChannel?.addEventListener('message', renderBoard); // second screen stays in sync
 if (params.get('demo') === 'attract') {
   game.demo = true;
   if (loadBoard().length === 0) {
@@ -732,4 +807,4 @@ if (params.get('demo') === 'solo' || params.get('demo') === 'duel') {
   const seeds = [[3400, 12], [2650, 8]];
   game.players.forEach((p, i) => { p.score = seeds[i][0]; p.combo = seeds[i][1]; p.maxCombo = seeds[i][1]; });
 }
-window.__dueldash = { game, startGame, handleTap, toAttract, toBoard, downloadScoreCard };
+window.__dueldash = { game, startGame, handleTap, toAttract, toBoard, downloadScoreCard, endGame };

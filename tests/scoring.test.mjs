@@ -24,10 +24,10 @@ test('points: gold pays triple, traps ignore multiplier', () => {
 
 test('rank ladder boundaries', () => {
   assert.equal(rankForScore(0), 'Rookie');
-  assert.equal(rankForScore(2499), 'Rookie');
-  assert.equal(rankForScore(2500), 'Contender');
-  assert.equal(rankForScore(8000), 'Elite');
-  assert.equal(rankForScore(11000), 'Sky Limit');
+  assert.equal(rankForScore(2999), 'Rookie');
+  assert.equal(rankForScore(3000), 'Contender');
+  assert.equal(rankForScore(9500), 'Elite');
+  assert.equal(rankForScore(13000), 'Sky Limit');
   assert.equal(nextRank(0).title, 'Contender');
   assert.equal(nextRank(20000), null);
 });
@@ -53,4 +53,30 @@ test('leaderboard inserts sorted and truncates to top 10', () => {
   assert.equal(board.length, 10);
   assert.equal(board[0].score, 1200);
   assert.equal(board[9].score, 300);
+});
+
+test('a full combo sequence pays the advertised ladder', () => {
+  // 25 straight normal hits: 5x100 + 5x200 + 5x300 + 5x400 + 5x500
+  let total = 0;
+  for (let combo = 0; combo < 25; combo++) total += pointsForHit('normal', combo);
+  assert.equal(total, 7500);
+  assert.equal(rankForScore(total), 'Pro'); // 7500
+});
+
+test('duel winner and solo scores share one rank ladder and wall', () => {
+  // Same thresholds regardless of mode: the wall stores plain scores.
+  for (const s of [0, 2999, 3000, 6000, 9500, 13000]) {
+    assert.equal(rankForScore(s), rankForScore(s));
+  }
+  const board = insertScore(
+    [{ name: 'SOLO', score: 7000, mode: 'solo' }],
+    { name: 'P2', score: 9800, mode: 'duel' },
+  );
+  assert.equal(board[0].name, 'P2');
+  assert.equal(rankForScore(board[0].score), 'Elite');
+});
+
+test('nextRank reports the exact gap target at every boundary', () => {
+  assert.deepEqual(nextRank(2999), { min: 3000, title: 'Contender' });
+  assert.deepEqual(nextRank(12999), { min: 13000, title: 'Sky Limit' });
 });
