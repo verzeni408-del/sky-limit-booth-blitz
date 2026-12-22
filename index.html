@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SKY LIMIT: Booth Blitz — 60-Second Aim Arena</title>
+<meta name="description" content="A 60-second aim and reflex mini-game built for esports booths: solo leaderboard runs and same-screen 2-player duels. Instant load, touch friendly, no installs.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%230ea5e9'/%3E%3Ccircle cx='50' cy='50' r='26' fill='%23ffffff'/%3E%3Ccircle cx='50' cy='50' r='12' fill='%230284c7'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="game" aria-label="SKY LIMIT Booth Blitz game canvas"></canvas>
+
+<div id="topbar">
+  <div id="brand">SKY LIMIT <span>BOOTH BLITZ</span></div>
+  <div id="top-actions">
+    <button id="btn-mute" class="icon-btn" title="Mute (M)" aria-label="Toggle sound">🔊</button>
+    <button id="btn-pause" class="icon-btn hidden" title="Pause (P)" aria-label="Pause game">⏸</button>
+  </div>
+</div>
+
+<!-- MENU -->
+<section id="menu" class="overlay">
+  <div class="panel menu-panel">
+    <p class="kicker">60-SECOND AIM ARENA · BOOTH EDITION</p>
+    <h1>SKY LIMIT<br><span>BOOTH BLITZ</span></h1>
+    <p class="tagline">Tap the orbs. Chain the combo. Dodge the traps.<br>One minute. How high can you fly?</p>
+    <div class="mode-row">
+      <button id="btn-solo" class="mode-btn primary">
+        <strong>▶ SOLO RUN</strong>
+        <small>60s · chase the leaderboard</small>
+      </button>
+      <button id="btn-duel" class="mode-btn duel">
+        <strong>⚔ 2P DUEL</strong>
+        <small>same screen · split arena</small>
+      </button>
+    </div>
+    <div class="legend">
+      <span><i class="dot normal"></i> Orb +100</span>
+      <span><i class="dot gold"></i> Gold +300</span>
+      <span><i class="dot trap"></i> Trap −150</span>
+      <span>Combo ×5 max</span>
+    </div>
+    <div class="menu-cols">
+      <div class="board-box">
+        <h2>🏆 Booth Leaderboard</h2>
+        <ol id="board-list"></ol>
+        <p id="board-empty" class="muted">No scores yet — be the first name on the wall.</p>
+      </div>
+      <div class="board-box">
+        <h2>🎖 Rank Ladder</h2>
+        <ul class="ranks">
+          <li><span>Rookie</span><b>0+</b></li>
+          <li><span>Contender</span><b>2,500+</b></li>
+          <li><span>Pro</span><b>5,000+</b></li>
+          <li><span>Elite</span><b>8,000+</b></li>
+          <li class="top"><span>Sky Limit</span><b>11,000+</b></li>
+        </ul>
+        <p class="muted" id="daily-best"></p>
+      </div>
+    </div>
+    <p class="hint">Mouse or touch · multi-touch duel supported · <b>P</b> pause · <b>M</b> mute</p>
+  </div>
+</section>
+
+<!-- COUNTDOWN -->
+<section id="countdown" class="overlay hidden"><div id="count-num">3</div></section>
+
+<!-- PAUSED -->
+<section id="paused" class="overlay hidden">
+  <div class="panel small-panel">
+    <h2>PAUSED</h2>
+    <button id="btn-resume" class="mode-btn primary"><strong>▶ RESUME</strong></button>
+    <button id="btn-quit" class="mode-btn"><strong>✕ QUIT TO MENU</strong></button>
+  </div>
+</section>
+
+<!-- RESULTS -->
+<section id="results" class="overlay hidden">
+  <div class="panel results-panel">
+    <p class="kicker" id="result-kicker">TIME UP</p>
+    <h2 id="result-title">Sky Limit</h2>
+    <div id="result-score">0</div>
+    <div id="result-stats"></div>
+    <div id="save-row">
+      <input id="player-name" maxlength="10" placeholder="YOUR NAME" autocomplete="off" spellcheck="false">
+      <button id="btn-save" class="mode-btn primary slim"><strong>SAVE SCORE</strong></button>
+    </div>
+    <p id="save-note" class="muted"></p>
+    <div class="mode-row">
+      <button id="btn-again" class="mode-btn primary"><strong>↻ PLAY AGAIN</strong></button>
+      <button id="btn-menu" class="mode-btn"><strong>☰ MENU</strong></button>
+    </div>
+  </div>
+</section>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

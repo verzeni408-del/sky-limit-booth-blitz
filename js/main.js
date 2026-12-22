@@ -1,0 +1,602 @@
+// SKY LIMIT: Booth Blitz — a 60-second aim/reflex mini-game for esports booths.
+//
+// Design goals (booth reality):
+//  - Understandable in 3 seconds from two metres away: tap orbs, dodge traps.
+//  - One-minute rounds keep the queue moving; the score wall creates rematches.
+//  - Same-screen 2P duel turns one booth screen into a crowd magnet.
+//  - Zero assets, zero build step: one link, instant load, any phone or venue PC.
+//
+// Original IP throughout. No third-party names, logos, or artwork.
+
+import {
+  difficultyAt, pointsForHit, multiplierForCombo,
+  rankForScore, nextRank, accuracy, insertScore,
+} from './scoring.js';
+import {
+  sfxHit, sfxGold, sfxTrap, sfxMiss, sfxCount, sfxFanfare, sfxClick,
+  setMuted, isMuted,
+} from './audio.js';
+
+const ROUND_SECONDS = 60;
+const BOARD_KEY = 'skylimit.board.v1';
+const DAILY_KEY = 'skylimit.daily.v1';
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const $ = (id) => document.getElementById(id);
+
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  layoutRegions();
+}
+window.addEventListener('resize', resize);
+
+/* ------------------------------------------------------------------ state */
+const game = {
+  state: 'menu', // menu | countdown | playing | paused | results
+  mode: 'solo',  // solo | duel
+  timeLeft: ROUND_SECONDS,
+  elapsed: 0,
+  countdownT: 0,
+  lastCount: 4,
+  shake: 0,
+  players: [],
+  saved: false,
+  demo: false,
+};
+
+function makePlayer(index, label, hue) {
+  return {
+    index, label, hue,
+    region: { x: 0, y: 0, w: W, h: H },
+    score: 0, combo: 0, maxCombo: 0, hits: 0, shots: 0,
+    targets: [], popups: [], particles: [], rings: [],
+    spawnTimer: 0, flash: 0, flashColor: '239,68,68',
+  };
+}
+
+function layoutRegions() {
+  const ps = game.players;
+  if (game.mode === 'duel' && ps.length === 2) {
+    ps[0].region = { x: 0, y: 0, w: W / 2, h: H };
+    ps[1].region = { x: W / 2, y: 0, w: W / 2, h: H };
+  } else if (ps.length) {
+    ps[0].region = { x: 0, y: 0, w: W, h: H };
+  }
+}
+
+/* ------------------------------------------------------------- leaderboard */
+function loadBoard() {
+  try { return JSON.parse(localStorage.getItem(BOARD_KEY)) || []; }
+  catch { return []; }
+}
+function saveBoard(board) {
+  try { localStorage.setItem(BOARD_KEY, JSON.stringify(board)); } catch { /* private mode */ }
+}
+function todayKey() { return new Date().toISOString().slice(0, 10); }
+function loadDaily() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DAILY_KEY));
+    if (d && d.day === todayKey()) return d;
+  } catch { /* ignore */ }
+  return { day: todayKey(), best: 0 };
+}
+
+function renderBoard() {
+  const board = loadBoard();
+  const list = $('board-list');
+  list.innerHTML = '';
+  board.forEach((e) => {
+    const li = document.createElement('li');
+    const name = document.createElement('span'); name.className = 'name'; name.textContent = e.name;
+    const pts = document.createElement('span'); pts.className = 'pts'; pts.textContent = e.score.toLocaleString();
+    li.append(name, pts);
+    list.appendChild(li);
+  });
+  $('board-empty').style.display = board.length ? 'none' : 'block';
+  const daily = loadDaily();
+  $('daily-best').textContent = daily.best > 0
+    ? `Best score today: ${daily.best.toLocaleString()}`
+    : 'Daily best resets at midnight — today\'s wall is open.';
+}
+
+/* ----------------------------------------------------------------- flow */
+function show(id) {
+  for (const s of ['menu', 'countdown', 'paused', 'results']) {
+    $(s).classList.toggle('hidden', s !== id);
+  }
+  $('btn-pause').classList.toggle('hidden', !(game.state === 'playing' || game.state === 'paused'));
+}
+
+function startGame(mode, { skipCountdown = false, startElapsed = 0 } = {}) {
+  game.mode = mode;
+  game.players = mode === 'duel'
+    ? [makePlayer(0, 'PLAYER 1', 199), makePlayer(1, 'PLAYER 2', 38)]
+    : [makePlayer(0, 'SOLO', 199)];
+  layoutRegions();
+  game.elapsed = startElapsed;
+  game.timeLeft = ROUND_SECONDS - startElapsed;
+  game.saved = false;
+  if (skipCountdown) {
+    game.state = 'playing';
+    show(null);
+    // Pre-seed targets so screenshots/demos open mid-action.
+    for (const p of game.players) for (let i = 0; i < 4; i++) spawnTarget(p, true);
+  } else {
+    game.state = 'countdown';
+    game.countdownT = 3.2;
+    game.lastCount = 4;
+    show('countdown');
+  }
+}
+
+function endGame() {
+  game.state = 'results';
+  sfxFanfare();
+  const [a, b] = game.players;
+  const stats = $('result-stats');
+  stats.innerHTML = '';
+  const addStat = (value, label, cls = '') => {
+    const d = document.createElement('div');
+    d.className = `stat ${cls}`;
+    d.innerHTML = `<b></b><span></span>`;
+    d.querySelector('b').textContent = value;
+    d.querySelector('span').textContent = label;
+    stats.appendChild(d);
+  };
+
+  if (game.mode === 'duel') {
+    $('result-kicker').textContent = 'DUEL RESULT';
+    $('result-title').textContent = a.score === b.score ? 'DEAD HEAT!' : (a.score > b.score ? 'PLAYER 1 WINS!' : 'PLAYER 2 WINS!');
+    $('result-score').textContent = `${a.score.toLocaleString()} : ${b.score.toLocaleString()}`;
+    addStat(`${accuracy(a.hits, a.shots)}%`, 'P1 ACCURACY', 'p1');
+    addStat(`×${multiplierForCombo(a.maxCombo)}`, 'P1 BEST COMBO', 'p1');
+    addStat(`${accuracy(b.hits, b.shots)}%`, 'P2 ACCURACY', 'p2');
+    addStat(`×${multiplierForCombo(b.maxCombo)}`, 'P2 BEST COMBO', 'p2');
+    $('save-row').style.display = 'none';
+    $('save-note').textContent = 'Duel scores stay off the wall — run a Solo to claim a rank.';
+  } else {
+    const rank = rankForScore(a.score);
+    const next = nextRank(a.score);
+    $('result-kicker').textContent = 'YOUR RANK';
+    $('result-title').textContent = rank.toUpperCase();
+    $('result-score').textContent = a.score.toLocaleString();
+    addStat(`${accuracy(a.hits, a.shots)}%`, 'ACCURACY');
+    addStat(`${a.maxCombo}`, 'MAX COMBO');
+    addStat(`${a.hits}`, 'ORBS HIT');
+    $('save-row').style.display = 'flex';
+    $('btn-save').disabled = false;
+    $('save-note').textContent = next
+      ? `${(next.min - a.score).toLocaleString()} points short of ${next.title}. One more run?`
+      : 'Top rank. The wall is yours — defend it.';
+    const daily = loadDaily();
+    if (a.score > daily.best) {
+      try { localStorage.setItem(DAILY_KEY, JSON.stringify({ day: todayKey(), best: a.score })); } catch { /* ignore */ }
+    }
+    setTimeout(() => $('player-name').focus(), 350);
+  }
+  show('results');
+  renderBoard();
+}
+
+function toMenu() {
+  game.state = 'menu';
+  game.players = [];
+  renderBoard();
+  show('menu');
+}
+
+/* -------------------------------------------------------------- spawning */
+function spawnTarget(p, anywhere = false) {
+  const d = difficultyAt(game.elapsed, ROUND_SECONDS);
+  const r = d.radiusMin + Math.random() * (d.radiusMax - d.radiusMin);
+  const roll = Math.random();
+  const type = roll < d.goldChance ? 'gold' : roll < d.goldChance + d.trapChance ? 'trap' : 'normal';
+  const pad = r + 14;
+  const topPad = 118; // keep targets clear of the HUD
+  const x = p.region.x + pad + Math.random() * Math.max(10, p.region.w - pad * 2);
+  const y = topPad + pad + Math.random() * Math.max(10, p.region.h - topPad - pad * 2);
+  p.targets.push({
+    x, y, r: type === 'gold' ? r * 0.78 : r, type,
+    born: performance.now(),
+    life: (type === 'gold' ? d.lifetimeMs * 0.72 : d.lifetimeMs) * (game.demo ? 14 : 1),
+    drift: (Math.random() - 0.5) * 26,
+    wobble: Math.random() * Math.PI * 2,
+    anywhere,
+  });
+}
+
+function burst(p, x, y, color, n = 16) {
+  for (let i = 0; i < n; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const sp = 60 + Math.random() * 260;
+    p.particles.push({
+      x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 40,
+      life: 0.45 + Math.random() * 0.35, age: 0,
+      r: 2 + Math.random() * 3.5, color,
+    });
+  }
+  p.rings.push({ x, y, age: 0, color });
+}
+
+function popup(p, x, y, text, color) {
+  p.popups.push({ x, y, text, color, age: 0 });
+}
+
+/* ----------------------------------------------------------------- input */
+function handleTap(x, y) {
+  if (game.state !== 'playing') return;
+  const p = game.mode === 'duel'
+    ? game.players[x < W / 2 ? 0 : 1]
+    : game.players[0];
+  if (!p) return;
+  p.shots++;
+  // Topmost (most recently spawned) target wins the tap.
+  for (let i = p.targets.length - 1; i >= 0; i--) {
+    const t = p.targets[i];
+    const dx = x - t.x, dy = y - t.y;
+    if (dx * dx + dy * dy <= (t.r + 8) * (t.r + 8)) {
+      p.targets.splice(i, 1);
+      if (t.type === 'trap') {
+        p.score = Math.max(0, p.score + pointsForHit('trap', p.combo));
+        p.combo = 0;
+        p.flash = 0.35; p.flashColor = '239,68,68';
+        game.shake = Math.max(game.shake, 7);
+        popup(p, t.x, t.y - t.r, '−150', '#fca5a5');
+        burst(p, t.x, t.y, '#ef4444', 20);
+        sfxTrap();
+      } else {
+        const pts = pointsForHit(t.type, p.combo);
+        p.score += pts;
+        p.combo++;
+        p.maxCombo = Math.max(p.maxCombo, p.combo);
+        p.hits++;
+        const mult = multiplierForCombo(p.combo - 1);
+        popup(p, t.x, t.y - t.r, `+${pts}${mult > 1 ? ` ×${mult}` : ''}`,
+          t.type === 'gold' ? '#fde68a' : '#bae6fd');
+        burst(p, t.x, t.y, t.type === 'gold' ? '#facc15' : '#38bdf8', t.type === 'gold' ? 26 : 15);
+        if (t.type === 'gold') sfxGold(); else sfxHit(p.combo);
+      }
+      return;
+    }
+  }
+  // Clean miss: combo breaks — accuracy is a skill, not a suggestion.
+  if (p.combo >= 5) popup(p, x, y - 18, 'COMBO LOST', '#93c5fd');
+  p.combo = 0;
+  sfxMiss();
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  handleTap(e.clientX, e.clientY);
+});
+
+/* ---------------------------------------------------------------- update */
+function update(dt) {
+  if (game.state === 'countdown') {
+    game.countdownT -= dt;
+    const n = Math.ceil(game.countdownT);
+    if (n !== game.lastCount && n >= 1) {
+      game.lastCount = n;
+      const el = $('count-num');
+      el.textContent = n;
+      el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+      sfxCount(false);
+    }
+    if (game.countdownT <= 0) {
+      game.state = 'playing';
+      show(null);
+      sfxCount(true);
+    }
+    return;
+  }
+  if (game.state !== 'playing') return;
+
+  if (!game.demo) {
+    game.elapsed += dt;
+    game.timeLeft = Math.max(0, ROUND_SECONDS - game.elapsed);
+    if (game.timeLeft <= 0) { endGame(); return; }
+  }
+
+  const now = performance.now();
+  const d = difficultyAt(game.elapsed, ROUND_SECONDS);
+  for (const p of game.players) {
+    p.spawnTimer -= dt * 1000;
+    if (p.spawnTimer <= 0 && p.targets.length < d.maxTargets) {
+      spawnTarget(p);
+      p.spawnTimer = d.spawnMs * (0.75 + Math.random() * 0.5);
+    }
+    for (let i = p.targets.length - 1; i >= 0; i--) {
+      const t = p.targets[i];
+      t.x += t.drift * dt;
+      t.wobble += dt * 3;
+      if (now - t.born > t.life) {
+        p.targets.splice(i, 1);
+        if (t.type !== 'trap' && p.combo > 0) {
+          p.combo = 0; // letting an orb fade breaks the streak
+          popup(p, t.x, t.y, 'FADED', '#64748b');
+        }
+      }
+    }
+    p.flash = Math.max(0, p.flash - dt);
+    updateFx(p, dt);
+  }
+  game.shake = Math.max(0, game.shake - dt * 26);
+}
+
+function updateFx(p, dt) {
+  for (let i = p.particles.length - 1; i >= 0; i--) {
+    const q = p.particles[i];
+    q.age += dt;
+    q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 520 * dt;
+    if (q.age > q.life) p.particles.splice(i, 1);
+  }
+  for (let i = p.rings.length - 1; i >= 0; i--) {
+    p.rings[i].age += dt;
+    if (p.rings[i].age > 0.4) p.rings.splice(i, 1);
+  }
+  for (let i = p.popups.length - 1; i >= 0; i--) {
+    const q = p.popups[i];
+    q.age += dt; q.y -= 46 * dt;
+    if (q.age > 0.85) p.popups.splice(i, 1);
+  }
+}
+
+/* ------------------------------------------------------------------ draw */
+const bgOrbs = Array.from({ length: 26 }, () => ({
+  x: Math.random(), y: Math.random(), r: 14 + Math.random() * 70,
+  sp: 0.004 + Math.random() * 0.012, a: 0.04 + Math.random() * 0.09,
+}));
+
+function drawBackground(now) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#071a33');
+  g.addColorStop(0.55, '#04101f');
+  g.addColorStop(1, '#020913');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  // Perspective sky-grid floor glow.
+  ctx.strokeStyle = 'rgba(56,189,248,0.10)';
+  ctx.lineWidth = 1;
+  const horizon = H * 0.72;
+  for (let i = 0; i <= 16; i++) {
+    const x = (W / 16) * i;
+    ctx.beginPath(); ctx.moveTo(W / 2 + (x - W / 2) * 0.24, horizon); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let i = 0; i < 6; i++) {
+    const y = horizon + Math.pow(i / 6, 1.7) * (H - horizon);
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  for (const o of bgOrbs) {
+    const y = ((o.y - now * 0.00001 * o.sp * 60) % 1 + 1) % 1;
+    const rg = ctx.createRadialGradient(o.x * W, y * H, 0, o.x * W, y * H, o.r);
+    rg.addColorStop(0, `rgba(56,189,248,${o.a})`);
+    rg.addColorStop(1, 'rgba(56,189,248,0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.arc(o.x * W, y * H, o.r, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawTarget(t, now) {
+  const age = Math.min(1, (now - t.born) / t.life);
+  const appear = Math.min(1, (now - t.born) / 130);
+  const shrink = age > 0.72 ? Math.max(0.2, 1 - (age - 0.72) / 0.28 * 0.55) : 1;
+  const r = Math.max(1, t.r * appear * shrink * (1 + Math.sin(t.wobble) * 0.03));
+  const colors = {
+    normal: ['#ffffff', '#38bdf8', '#0369a1'],
+    gold: ['#fff7cc', '#facc15', '#b45309'],
+    trap: ['#fecaca', '#ef4444', '#7f1d1d'],
+  }[t.type];
+
+  ctx.save();
+  ctx.shadowColor = colors[1];
+  ctx.shadowBlur = t.type === 'gold' ? 30 : 20;
+  const g = ctx.createRadialGradient(t.x - r * 0.35, t.y - r * 0.35, r * 0.1, t.x, t.y, r);
+  g.addColorStop(0, colors[0]); g.addColorStop(0.55, colors[1]); g.addColorStop(1, colors[2]);
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(t.x, t.y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // Inner ring + core: reads as a target from across the booth floor.
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = Math.max(2, r * 0.09);
+  ctx.beginPath(); ctx.arc(t.x, t.y, r * 0.58, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(t.x, t.y, r * 0.2, 0, Math.PI * 2); ctx.fill();
+
+  if (t.type === 'trap') {
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(3, r * 0.14); ctx.lineCap = 'round';
+    const s = r * 0.34;
+    ctx.beginPath();
+    ctx.moveTo(t.x - s, t.y - s); ctx.lineTo(t.x + s, t.y + s);
+    ctx.moveTo(t.x + s, t.y - s); ctx.lineTo(t.x - s, t.y + s);
+    ctx.stroke();
+  }
+  if (t.type === 'gold') {
+    ctx.fillStyle = '#fff7cc';
+    ctx.font = `900 ${Math.round(r * 0.62)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('★', t.x, t.y + 1);
+  }
+  // Lifetime ring: fair warning before an orb fades.
+  ctx.strokeStyle = age > 0.72 ? 'rgba(248,113,113,0.9)' : 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(t.x, t.y, r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - age));
+  ctx.stroke();
+}
+
+function drawHud(p) {
+  const cx = p.region.x + p.region.w / 2;
+  const frenzy = game.timeLeft <= 10 && game.state === 'playing';
+  ctx.textAlign = 'center';
+
+  // Timer (shared, drawn once in solo; centre line in duel)
+  if (p.index === 0) {
+    const tx = game.mode === 'duel' ? W / 2 : cx;
+    ctx.font = '900 54px system-ui, sans-serif';
+    ctx.fillStyle = frenzy ? '#fca5a5' : '#ffffff';
+    ctx.shadowColor = frenzy ? 'rgba(239,68,68,.8)' : 'rgba(56,189,248,.8)';
+    ctx.shadowBlur = 22;
+    ctx.fillText(Math.ceil(game.timeLeft).toString(), tx, 78);
+    ctx.shadowBlur = 0;
+    if (frenzy) {
+      ctx.font = '900 15px system-ui, sans-serif';
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillText('🔥 FRENZY 🔥', tx, 112);
+    }
+    // Time bar
+    const bw = Math.min(420, W * 0.5);
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.beginPath(); ctx.roundRect(tx - bw / 2, 94, bw, 7, 4); ctx.fill();
+    ctx.fillStyle = frenzy ? '#ef4444' : '#38bdf8';
+    ctx.beginPath(); ctx.roundRect(tx - bw / 2, 94, bw * (game.timeLeft / ROUND_SECONDS), 7, 4); ctx.fill();
+  }
+
+  const labelX = game.mode === 'duel' ? cx : p.region.x + 92;
+  const align = game.mode === 'duel' ? 'center' : 'left';
+  ctx.textAlign = align;
+  ctx.font = '800 13px system-ui, sans-serif';
+  ctx.fillStyle = p.index === 1 ? '#fcd34d' : '#7dd3fc';
+  ctx.fillText(game.mode === 'duel' ? p.label : 'SCORE', labelX, 66);
+  ctx.font = '900 40px system-ui, sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(p.score.toLocaleString(), labelX, 106);
+
+  if (p.combo >= 2) {
+    const mult = multiplierForCombo(p.combo);
+    ctx.font = '900 21px system-ui, sans-serif';
+    ctx.fillStyle = mult >= 4 ? '#fde68a' : '#bae6fd';
+    ctx.fillText(`COMBO ${p.combo}  ×${mult}`, labelX, 134);
+  }
+}
+
+function draw(now) {
+  ctx.save();
+  if (game.shake > 0) {
+    ctx.translate((Math.random() - 0.5) * game.shake, (Math.random() - 0.5) * game.shake);
+  }
+  drawBackground(now);
+
+  if (game.mode === 'duel' && game.players.length === 2 && game.state !== 'menu') {
+    ctx.strokeStyle = 'rgba(125,211,252,0.5)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  for (const p of game.players) {
+    if (p.flash > 0) {
+      ctx.fillStyle = `rgba(${p.flashColor},${p.flash * 0.55})`;
+      ctx.fillRect(p.region.x, 0, p.region.w, H);
+    }
+    for (const t of p.targets) drawTarget(t, now);
+    for (const q of p.particles) {
+      ctx.globalAlpha = 1 - q.age / q.life;
+      ctx.fillStyle = q.color;
+      ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    for (const ring of p.rings) {
+      ctx.globalAlpha = 1 - ring.age / 0.4;
+      ctx.strokeStyle = ring.color; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(ring.x, ring.y, 14 + ring.age * 190, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'center';
+    for (const q of p.popups) {
+      ctx.globalAlpha = 1 - q.age / 0.85;
+      ctx.font = '900 24px system-ui, sans-serif';
+      ctx.fillStyle = q.color;
+      ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 8;
+      ctx.fillText(q.text, q.x, q.y);
+      ctx.shadowBlur = 0;
+    }
+    ctx.globalAlpha = 1;
+    if (game.state === 'playing' || game.state === 'paused' || game.state === 'countdown') drawHud(p);
+  }
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ loop */
+let lastTs = performance.now();
+function frame(ts) {
+  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+  update(dt);
+  draw(ts);
+  requestAnimationFrame(frame);
+}
+
+/* ---------------------------------------------------------------- wiring */
+$('btn-solo').addEventListener('click', () => { sfxClick(); startGame('solo'); });
+$('btn-duel').addEventListener('click', () => { sfxClick(); startGame('duel'); });
+$('btn-again').addEventListener('click', () => { sfxClick(); startGame(game.mode); });
+$('btn-menu').addEventListener('click', () => { sfxClick(); toMenu(); });
+$('btn-quit').addEventListener('click', () => { sfxClick(); toMenu(); });
+$('btn-resume').addEventListener('click', () => {
+  if (game.state === 'paused') { game.state = 'playing'; show(null); }
+});
+$('btn-pause').addEventListener('click', togglePause);
+$('btn-mute').addEventListener('click', () => {
+  $('btn-mute').textContent = setMuted(!isMuted()) ? '🔇' : '🔊';
+});
+$('btn-save').addEventListener('click', saveScore);
+$('player-name').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') saveScore();
+  e.stopPropagation();
+});
+
+function saveScore() {
+  if (game.saved || game.mode !== 'solo') return;
+  const name = ($('player-name').value.trim() || 'PLAYER').toUpperCase().slice(0, 10);
+  const board = insertScore(loadBoard(), { name, score: game.players[0].score, day: todayKey() });
+  saveBoard(board);
+  game.saved = true;
+  $('btn-save').disabled = true;
+  const place = board.findIndex((e) => e.name === name && e.score === game.players[0].score) + 1;
+  $('save-note').textContent = place > 0
+    ? `Saved — you are #${place} on the booth wall.`
+    : 'Saved. The wall keeps only the top 10 — run it back.';
+  renderBoard();
+}
+
+function togglePause() {
+  if (game.state === 'playing') { game.state = 'paused'; show('paused'); }
+  else if (game.state === 'paused') { game.state = 'playing'; show(null); }
+}
+
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (k === 'p' || k === 'escape') togglePause();
+  else if (k === 'm') $('btn-mute').click();
+  else if (game.state === 'menu' && k === 'enter') startGame('solo');
+  else if (game.state === 'menu' && k === 'd') startGame('duel');
+  else if (game.state === 'results' && k === 'r') startGame(game.mode);
+});
+
+/* ------------------------------------------------------------------ boot */
+resize();
+renderBoard();
+show('menu');
+requestAnimationFrame(frame);
+
+// Demo/screenshot hooks: ?demo=solo or ?demo=duel opens mid-action.
+const params = new URLSearchParams(location.search);
+if (params.get('demo') === 'solo' || params.get('demo') === 'duel') {
+  // Booth attract / screenshot mode: clock frozen, orbs linger, scores seeded
+  // so the HUD shows a mid-run state. Normal play never sets this flag.
+  game.demo = true;
+  startGame(params.get('demo'), { skipCountdown: true, startElapsed: params.get('demo') === 'duel' ? 24 : 18 });
+  const seeds = [[3400, 12], [2650, 8]];
+  game.players.forEach((p, i) => { p.score = seeds[i][0]; p.combo = seeds[i][1]; p.maxCombo = seeds[i][1]; });
+}
+window.__booth = { game, startGame, handleTap };
