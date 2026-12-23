@@ -6,7 +6,7 @@
 
 - **Human:** Varaz (Indonesia) — product direction, concept approval, final go/no-go on every submission. Works phone-only; no laptop.
 - **AI agent (Udin):** research, game design, implementation, testing, screenshots, repo and demo deployment.
-- **JetBrains:** Junie CLI 26.9.7 installed and verified (`junie --version`) for this project, with project guidelines in `.junie/AGENTS.md`. The hackathon All Products Pack + AI Ultimate codes arrived by email on 23 Dec 2026.
+- **JetBrains:** Junie CLI 26.9.7 installed and verified (`junie --version`) for this project, with project guidelines in `.junie/AGENTS.md`. The hackathon All Products Pack + AI Ultimate codes arrived by email on 23 Dec 2026 and were redeemed to the team JetBrains account the same day; Junie then ran a real review/fix/test session on this repo (details below).
 
 ## What the workflow actually looked like
 
@@ -24,8 +24,8 @@
 - On 23 Dec 2026 we ran Junie non-interactively; it correctly refused with
   "Cannot find authorization" because the JetBrains account activation from the
   hackathon codes had not been completed yet. We did not fake a session.
-- The edge-case review list Junie will run (resize mid-duel, pointer capture,
-  leaderboard storage failure) was meanwhile checked by hand and fixed in code:
+- The same edge-case list was meanwhile checked by hand and fixed in code
+  before the Junie session below:
   targets clamp inside their half on resize/drift, pointer capture is set per
   pointer for multi-touch, and leaderboard saves are try/catch with a
   BroadcastChannel + storage-event sync for the second screen.
@@ -33,17 +33,40 @@
   shared Solo/Duel rank ladder, and exact next-rank boundaries.
 
 - Later on 23 Dec 2026 the hackathon codes (All Products Pack + AI Ultimate)
-  were redeemed to the JetBrains account and a real Junie CLI session ran
-  headlessly against this repo: review the game, run the Node tests, fix up
-  to three small safe issues without touching gameplay, scoring, or visuals.
-  Junie accepted changes, all verified by re-running the suite (9/9 pass):
-  leaderboard loading/insertion now guards against corrupted non-array
-  storage, the frame delta is clamped at zero, the game auto-pauses when
-  the tab is hidden mid-round, and a rejected AudioContext resume no longer
-  surfaces as an unhandled promise rejection. Junie also extended the
-  leaderboard test to cover the corrupted-storage case. No gameplay,
-  balance, or visual change was made, and nothing was committed by Junie
-  itself — the human/agent reviewed the diff before it landed.
+  were redeemed to the JetBrains account. Getting Junie to actually run here
+  took real debugging: after auth succeeded it still died with "Connection
+  failed". Root cause: Junie is a Java binary that ignores
+  `http_proxy`/`https_proxy` environment variables, and this VM blocks direct
+  egress — its LLM connection died while plain Python through the VM proxy
+  worked. Fix: pass the proxy as Java system properties
+  (`-Dhttps.proxyHost` etc.) to the Junie process. After that Junie
+  authenticated and completed tasks normally.
+- **The session:** one bounded task — edge-case review of `js/main.js` in
+  three areas (resize mid-duel, pointer capture/multi-touch, leaderboard
+  storage failure), fix only real bugs, no balance/visual changes, add
+  behaviour tests, run the suite. Session screenshot:
+  `assets/junie-session.png`.
+- **Accepted changes (verified by diff + re-running the suite, 9/9 pass):**
+  1. *Resize mid-duel* (`layoutRegions`): active orb positions scale
+     proportionally from the old player region to the new one before clamping,
+     instead of only clamping — orbs no longer jump when the booth screen is
+     resized mid-round.
+  2. *Leaderboard/daily storage:* in-memory fallbacks (`memBoard`/`memDaily`)
+     when `localStorage` throws or is disabled, corrupted entries sanitised on
+     load and render, daily best synced to the second screen via
+     BroadcastChannel, `insertScore` guarded against non-array boards and
+     invalid/NaN entries.
+  3. *Small hardening Junie added on its own:* rejected
+     `AudioContext.resume()` caught, frame delta clamped at zero, auto-pause
+     when the tab is hidden mid-round.
+  4. *Tests:* new `insertScore` assertions for null/undefined/corrupted
+     boards, invalid entries, and custom limits.
+- **Rejected / not changed:** pointer capture and multi-touch were reviewed
+  and reported already correct (stateless `pointerdown` hit-testing, safe
+  `setPointerCapture`, no dangling state on pointer cancel) — Junie changed
+  nothing there and we accepted that verdict instead of forcing a diff. No
+  gameplay, balance, scoring, or visual change was made, and nothing was
+  committed by Junie itself — the diff was reviewed before it landed.
 
 ## Lessons so far
 

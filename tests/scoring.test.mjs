@@ -55,9 +55,27 @@ test('leaderboard inserts sorted and truncates to top 10', () => {
   assert.equal(board[9].score, 300);
 
   // Gracefully handles non-array input (e.g. corrupted storage)
-  const fallback = insertScore(null, { name: 'P1', score: 500 });
-  assert.equal(fallback.length, 1);
-  assert.equal(fallback[0].score, 500);
+  const fromNull = insertScore(null, { name: 'P1', score: 500 });
+  assert.equal(fromNull.length, 1);
+  assert.equal(fromNull[0].score, 500);
+
+  const fromUndef = insertScore(undefined, { name: 'P1', score: 500 });
+  assert.equal(fromUndef.length, 1);
+  assert.equal(fromUndef[0].score, 500);
+
+  const fromObj = insertScore({ invalid: true }, { name: 'P1', score: 500 });
+  assert.equal(fromObj.length, 1);
+  assert.equal(fromObj[0].score, 500);
+
+  // Ignores invalid entries without valid numeric scores
+  assert.equal(insertScore(board, null).length, 10);
+  assert.equal(insertScore(board, { name: 'NO_SCORE' }).length, 10);
+  assert.equal(insertScore(board, { name: 'NAN_SCORE', score: NaN }).length, 10);
+
+  // Respects custom limit
+  const top3 = insertScore(board, { name: 'NEW', score: 9999 }, 3);
+  assert.equal(top3.length, 3);
+  assert.equal(top3[0].score, 9999);
 });
 
 test('a full combo sequence pays the advertised ladder', () => {

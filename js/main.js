@@ -75,44 +75,75 @@ function clampTargets() {
   }
 }
 function layoutRegions() {
-  const ps = game.players;
-  if (game.mode === 'duel' && ps.length === 2) {
-    ps[0].region = { x: 0, y: 0, w: W / 2, h: H };
-    ps[1].region = { x: W / 2, y: 0, w: W / 2, h: H };
-  } else if (ps.length) {
-    ps[0].region = { x: 0, y: 0, w: W, h: H };
+  for (const p of game.players) {
+    const oldReg = p.region ? { ...p.region } : null;
+    if (game.mode === 'duel' && game.players.length === 2) {
+      p.region = { x: p.index === 0 ? 0 : W / 2, y: 0, w: W / 2, h: H };
+    } else {
+      p.region = { x: 0, y: 0, w: W, h: H };
+    }
+    if (oldReg && oldReg.w > 0 && oldReg.h > 0) {
+      for (const t of p.targets) {
+        const rx = (t.x - oldReg.x) / oldReg.w;
+        const ry = t.y / oldReg.h;
+        t.x = p.region.x + rx * p.region.w;
+        t.y = ry * p.region.h;
+      }
+    }
   }
   clampTargets();
 }
 
 /* ------------------------------------------------------------- leaderboard */
+let memBoard = null;
+let memDaily = null;
+
 function loadBoard() {
   try {
-    const data = JSON.parse(localStorage.getItem(BOARD_KEY));
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
+    const raw = localStorage.getItem(BOARD_KEY);
+    if (raw !== null) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        memBoard = parsed.filter((e) => e && typeof e.score === 'number' && typeof e.name === 'string');
+        return memBoard;
+      }
+    }
+  } catch { /* private mode / corrupted storage */ }
+  return memBoard || [];
 }
 const boardChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('skylimit.board') : null;
 function saveBoard(board) {
-  try { localStorage.setItem(BOARD_KEY, JSON.stringify(board)); } catch { /* private mode */ }
+  memBoard = board;
+  try { localStorage.setItem(BOARD_KEY, JSON.stringify(board)); } catch { /* private mode / quota */ }
   try { boardChannel?.postMessage('board'); } catch { /* ignore */ }
 }
 function todayKey() { return new Date().toISOString().slice(0, 10); }
 function loadDaily() {
   try {
-    const d = JSON.parse(localStorage.getItem(DAILY_KEY));
-    if (d && d.day === todayKey()) return d;
+    const raw = localStorage.getItem(DAILY_KEY);
+    if (raw !== null) {
+      const d = JSON.parse(raw);
+      if (d && typeof d === 'object' && d.day === todayKey() && typeof d.best === 'number') {
+        memDaily = d;
+        return memDaily;
+      }
+    }
   } catch { /* ignore */ }
+  if (memDaily && memDaily.day === todayKey() && typeof memDaily.best === 'number') return memDaily;
   return { day: todayKey(), best: 0 };
+}
+function saveDaily(daily) {
+  memDaily = daily;
+  try { localStorage.setItem(DAILY_KEY, JSON.stringify(daily)); } catch { /* ignore */ }
+  try { boardChannel?.postMessage('daily'); } catch { /* ignore */ }
 }
 
 function fillBoardList(listEl, entries) {
   listEl.innerHTML = '';
   entries.forEach((e) => {
+    if (!e || typeof e.score !== 'number') return;
     const li = document.createElement('li');
-    const name = document.createElement('span'); name.className = 'name'; name.textContent = e.name;
+    const name = document.createElement('span'); name.className = 'name'; name.textContent = e.name || 'PLAYER';
     const pts = document.createElement('span'); pts.className = 'pts'; pts.textContent = e.score.toLocaleString();
     li.append(name, pts);
     listEl.appendChild(li);
@@ -250,7 +281,7 @@ function endGame() {
       : 'Top rank. The wall is yours — defend it.';
     const daily = loadDaily();
     if (a.score > daily.best) {
-      try { localStorage.setItem(DAILY_KEY, JSON.stringify({ day: todayKey(), best: a.score })); } catch { /* ignore */ }
+      saveDaily({ day: todayKey(), best: a.score });
     }
     setTimeout(() => $('player-name').focus(), 350);
   }
