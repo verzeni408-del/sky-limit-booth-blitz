@@ -87,8 +87,12 @@ function layoutRegions() {
 
 /* ------------------------------------------------------------- leaderboard */
 function loadBoard() {
-  try { return JSON.parse(localStorage.getItem(BOARD_KEY)) || []; }
-  catch { return []; }
+  try {
+    const data = JSON.parse(localStorage.getItem(BOARD_KEY));
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
 }
 const boardChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('skylimit.board') : null;
 function saveBoard(board) {
@@ -698,7 +702,7 @@ function draw(now) {
 /* ------------------------------------------------------------------ loop */
 let lastTs = performance.now();
 function frame(ts) {
-  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
   lastTs = ts;
   update(dt);
   draw(ts);
@@ -759,6 +763,10 @@ window.addEventListener('keydown', (e) => {
   else if (game.state === 'menu' && k === 'enter') startGame('solo');
   else if (game.state === 'menu' && k === 'd') startGame('duel');
   else if (game.state === 'results' && k === 'r' && performance.now() - (game.resultsAt || 0) > 1000) startGame(game.mode);
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && game.state === 'playing') togglePause();
 });
 
 /* ------------------------------------------------------------------ boot */

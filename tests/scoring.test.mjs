@@ -53,6 +53,11 @@ test('leaderboard inserts sorted and truncates to top 10', () => {
   assert.equal(board.length, 10);
   assert.equal(board[0].score, 1200);
   assert.equal(board[9].score, 300);
+
+  // Gracefully handles non-array input (e.g. corrupted storage)
+  const fallback = insertScore(null, { name: 'P1', score: 500 });
+  assert.equal(fallback.length, 1);
+  assert.equal(fallback[0].score, 500);
 });
 
 test('a full combo sequence pays the advertised ladder', () => {

@@ -70,6 +70,7 @@ export function difficultyAt(t, duration = 60) {
 
 /** Insert a score into a leaderboard array (desc), keep top `limit`. */
 export function insertScore(board, entry, limit = 10) {
-  const next = [...board, entry].sort((a, b) => b.score - a.score);
+  const list = Array.isArray(board) ? board : [];
+  const next = [...list, entry].sort((a, b) => b.score - a.score);
   return next.slice(0, limit);
 }

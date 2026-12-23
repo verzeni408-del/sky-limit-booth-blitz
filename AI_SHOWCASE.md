@@ -32,10 +32,18 @@
 - Unit tests grew from 6 to 9, asserting the full combo payout ladder, the
   shared Solo/Duel rank ladder, and exact next-rank boundaries.
 
-The remaining step is account activation in a browser, then a real Junie
-review/refactor/test session whose accepted/rejected changes get recorded here
-with a session screenshot. Until that runs, this file claims only what above
-has verifiably happened.
+- Later on 23 Dec 2026 the hackathon codes (All Products Pack + AI Ultimate)
+  were redeemed to the JetBrains account and a real Junie CLI session ran
+  headlessly against this repo: review the game, run the Node tests, fix up
+  to three small safe issues without touching gameplay, scoring, or visuals.
+  Junie accepted changes, all verified by re-running the suite (9/9 pass):
+  leaderboard loading/insertion now guards against corrupted non-array
+  storage, the frame delta is clamped at zero, the game auto-pauses when
+  the tab is hidden mid-round, and a rejected AudioContext resume no longer
+  surfaces as an unhandled promise rejection. Junie also extended the
+  leaderboard test to cover the corrupted-storage case. No gameplay,
+  balance, or visual change was made, and nothing was committed by Junie
+  itself — the human/agent reviewed the diff before it landed.
 
 ## Lessons so far
 
